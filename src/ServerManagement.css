@@ -1,0 +1,798 @@
+/* Keep server controls close to the simple cards and spacing used in Settings Centre. */
+.server-settings-dialog {
+  border-color: var(--color-border-strong);
+  border-radius: 20px;
+  background: var(--color-canvas);
+}
+
+.server-settings-sidebar {
+  gap: 15px;
+  background: var(--color-sidebar);
+}
+
+.server-settings-mark {
+  border-color: var(--color-accent-soft);
+  border-radius: 12px;
+  background: var(--color-accent-soft);
+  box-shadow: none;
+  color: var(--color-accent-bright);
+}
+
+.server-settings-nav-group > button {
+  min-height: 40px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+
+.server-settings-nav-group > button.active {
+  border-color: var(--color-border);
+  background: var(--color-surface-raised);
+}
+
+.server-settings-nav-group > button.active > span {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-bright);
+}
+
+.server-settings-main {
+  padding: 28px clamp(20px, 3.5vw, 42px) 36px;
+}
+
+.server-settings-header {
+  margin-bottom: 22px;
+  padding-bottom: 18px;
+}
+
+.server-settings-header h2 {
+  font-size: clamp(22px, 2.5vw, 27px);
+  letter-spacing: -0.035em;
+}
+
+.server-settings-action-sections,
+.server-management-sections {
+  gap: 11px;
+  margin-top: 16px;
+}
+
+.server-settings-action-card,
+.server-management-section {
+  border-color: var(--color-border);
+  border-radius: 14px;
+  background: var(--color-sidebar);
+}
+
+.server-settings-action-card,
+.server-management-section {
+  padding: 16px;
+}
+
+.server-settings-action-card h3,
+.server-management-section h3 {
+  font-size: 14px;
+}
+
+.server-settings-action-card > div > p:last-child,
+.server-management-section > p,
+.server-danger-zone p {
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.server-danger-zone {
+  border-color: color-mix(in srgb, #e85f6a 35%, var(--color-border));
+  background: color-mix(in srgb, #e85f6a 5%, var(--color-sidebar));
+}
+
+.member-add-form input {
+  min-height: 40px;
+  border-radius: 9px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
+.member-add-form .secondary-button {
+  min-height: 40px;
+  padding: 0 13px;
+  font-size: 11px;
+}
+
+.server-management-list {
+  gap: 8px;
+}
+
+.server-management-row {
+  border-color: var(--color-border);
+  border-radius: 10px;
+  padding: 9px;
+  background: var(--color-surface);
+}
+
+.server-management-row input:not([type='checkbox']),
+.server-management-row select {
+  min-height: 38px;
+  border-color: var(--color-border);
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+.server-management-identity strong {
+  font-size: 12px;
+}
+
+.member-role-badge {
+  padding: 4px 8px;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.server-admin-backdrop {
+  padding: clamp(12px, 3vw, 28px);
+}
+
+.roles-dialog,
+.invites-dialog {
+  display: flex;
+  width: min(1000px, 100%);
+  height: min(840px, calc(100dvh - 48px));
+  max-height: calc(100dvh - 48px);
+  flex-direction: column;
+  overflow: hidden;
+  border-color: var(--color-border-strong);
+  border-radius: 18px;
+  padding: 0;
+  background: var(--color-canvas);
+  box-shadow: 0 28px 80px #0008;
+}
+
+.server-admin-heading {
+  flex: 0 0 auto;
+  align-items: center;
+  border-bottom: 1px solid var(--color-border);
+  margin: 0;
+  padding: 20px clamp(20px, 3vw, 30px) 18px;
+  background: var(--color-sidebar);
+}
+
+.server-admin-heading .page-eyebrow,
+.role-editor-title .page-eyebrow,
+.role-empty-state .page-eyebrow {
+  margin: 0 0 5px;
+  color: var(--color-accent-bright);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+}
+
+.server-admin-heading h2 {
+  margin: 0;
+  font-size: 23px;
+  letter-spacing: -0.035em;
+}
+
+.server-admin-heading > div > p:not(.page-eyebrow) {
+  margin: 5px 0 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.server-admin-heading .icon-button {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+  font-size: 20px;
+}
+
+.roles-dialog > .dialog-error,
+.roles-dialog > .dialog-notice,
+.invites-dialog > .dialog-error,
+.invites-dialog > .dialog-notice {
+  flex: 0 0 auto;
+  margin: 14px 24px 0;
+}
+
+.role-loading {
+  display: grid;
+  min-height: 260px;
+  flex: 1;
+  place-items: center;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.role-center-layout {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template: minmax(0, 1fr) / 224px minmax(0, 1fr);
+  overflow: hidden;
+  margin: 0;
+}
+
+.role-browser {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 14px;
+  overflow: hidden;
+  border-right: 1px solid var(--color-border);
+  padding: 20px 12px;
+  background: var(--color-sidebar);
+}
+
+.role-browser-heading,
+.role-section-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.role-browser-heading {
+  padding: 0 5px;
+}
+
+.role-browser-heading h3,
+.role-section-heading h4 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.role-browser-heading p,
+.role-section-heading p {
+  margin: 4px 0 0;
+  color: var(--color-text-muted);
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.role-count,
+.role-member-count {
+  display: inline-flex;
+  min-width: 25px;
+  min-height: 24px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  padding: 0 6px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.role-list {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  max-height: none;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  overflow: auto;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.role-list button {
+  display: flex;
+  min-height: 48px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  padding: 6px 8px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  text-align: left;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.role-list button:hover {
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+}
+
+.role-list button.selected {
+  border-color: var(--color-border);
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+}
+
+.role-color-dot {
+  width: 11px;
+  height: 11px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--role-color) 14%, transparent);
+}
+
+.role-list-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 3px;
+}
+
+.role-list-copy > span,
+.role-list-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.role-list-copy > span {
+  color: inherit;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.role-list-copy small {
+  color: var(--color-text-muted);
+  font-size: 9px;
+}
+
+.role-list .role-member-count {
+  min-width: 24px;
+  min-height: 22px;
+  border: 0;
+  background: var(--color-surface-raised);
+}
+
+.role-list button.role-create-button {
+  justify-content: flex-start;
+  border: 1px solid var(--color-border);
+  margin-top: 8px;
+  background: var(--color-sidebar);
+  color: var(--color-accent-bright);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.role-list button.role-create-button:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-raised);
+}
+
+.role-create-button > span {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--color-accent-soft);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.role-editor,
+.role-empty-state {
+  min-width: 0;
+  min-height: 0;
+  max-height: none;
+  flex: 1;
+  overflow: auto;
+  border: 0;
+  border-radius: 0;
+  padding: 22px clamp(18px, 3vw, 30px) 26px;
+  background: var(--color-canvas);
+  scrollbar-gutter: stable;
+}
+
+.role-editor {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+
+.role-editor-title {
+  position: static;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  border-bottom: 1px solid var(--color-border);
+  padding: 0 0 15px;
+  background: transparent;
+}
+
+.role-editor-title h3,
+.role-empty-state h3 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 18px;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+
+.role-editor-summary,
+.role-empty-state > p:not(.page-eyebrow) {
+  margin: 6px 0 0;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.role-system-label {
+  flex: 0 0 auto;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  padding: 5px 9px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 10px;
+}
+
+.role-editor-title .role-system-label {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+}
+
+.role-detail-section,
+.role-permission-list,
+.role-member-assignments {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 13px;
+  padding: 15px;
+  background: var(--color-sidebar);
+}
+
+.role-member-assignments {
+  max-height: none;
+  overflow: visible;
+}
+
+.role-details-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.role-editor label {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 6px;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.role-editor input:not([type='checkbox']):not([type='color']),
+.role-editor textarea,
+.role-editor select,
+.invite-create-form select,
+.invite-link-field {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 9px;
+  padding: 9px 10px;
+  background: var(--color-input);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.role-editor textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+
+.role-editor input:focus-visible,
+.role-editor textarea:focus-visible,
+.role-editor select:focus-visible,
+.invite-create-form select:focus-visible,
+.invite-link-field:focus-visible {
+  outline: 2px solid var(--color-accent-bright);
+  outline-offset: 2px;
+}
+
+.role-color-inputs {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.role-color-inputs input[type='color'] {
+  width: 44px;
+  height: 40px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 9px;
+  padding: 4px;
+  background: var(--color-input);
+}
+
+.role-position-field small {
+  color: var(--color-text-muted);
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.role-permission-items,
+.role-member-list {
+  display: grid;
+  min-width: 0;
+}
+
+.role-permission-row,
+.role-member-row {
+  display: flex !important;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px !important;
+  border-top: 1px solid var(--color-border);
+  padding: 7px 0 0;
+}
+
+.role-permission-row > span,
+.role-member-row > span {
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.role-permission-row select {
+  width: 142px;
+  min-height: 34px;
+  flex: 0 0 auto;
+  padding: 6px 8px;
+  font-size: 11px;
+}
+
+.role-member-list {
+  max-height: 220px;
+  overflow: auto;
+  padding-right: 3px;
+}
+
+.role-member-row input {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  accent-color: var(--color-accent-bright);
+}
+
+.role-empty-members {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.role-editor-actions {
+  position: sticky;
+  z-index: 2;
+  bottom: -26px;
+  justify-content: space-between;
+  border-top: 1px solid var(--color-border);
+  margin: 0 -2px;
+  padding: 13px 2px 2px;
+  background: var(--color-canvas);
+}
+
+.role-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.role-empty-state > p:not(.page-eyebrow) {
+  max-width: 360px;
+  margin: 7px 0 16px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.role-empty-state .secondary-button {
+  min-height: 38px;
+  padding: 0 13px;
+}
+
+.invite-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 16px;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  border-radius: 0;
+  margin: 0;
+  padding: 12px clamp(20px, 3vw, 30px) 0;
+  background: var(--color-canvas);
+}
+
+.invite-tabs button {
+  min-height: 38px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 0 2px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.invite-tabs button[aria-selected='true'] {
+  border-bottom-color: var(--color-accent-bright);
+  background: transparent;
+  color: var(--color-text);
+  box-shadow: none;
+}
+
+.invite-create-form {
+  width: min(660px, 100%);
+  align-self: flex-start;
+  gap: 14px;
+  margin: 20px clamp(20px, 3vw, 30px);
+}
+
+.invite-create-form > label {
+  display: grid;
+  gap: 6px;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.invite-create-form .dialog-actions {
+  justify-content: flex-start;
+}
+
+.invite-list {
+  min-height: 0;
+  max-height: none;
+  flex: 1;
+  padding: 18px clamp(20px, 3vw, 30px) 24px;
+}
+
+.invite-item {
+  border-color: var(--color-border);
+  border-radius: 13px;
+  padding: 15px;
+  background: var(--color-sidebar);
+  transition: border-color 130ms ease;
+}
+
+.invite-item:hover {
+  border-color: var(--color-border-strong);
+  transform: none;
+}
+
+.invite-item-heading small,
+.invite-item p {
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.invite-link-field {
+  font-size: 11px;
+}
+
+.invite-item-actions .text-button {
+  min-height: 36px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+.role-list button:focus-visible,
+.role-editor button:focus-visible,
+.invite-tabs button:focus-visible,
+.invite-item-actions button:focus-visible {
+  outline: 2px solid var(--color-accent-bright);
+  outline-offset: 2px;
+}
+
+@media (max-width: 760px) {
+  .server-settings-main {
+    padding: 22px 18px 30px;
+  }
+
+  .server-settings-action-card {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .server-settings-card-actions {
+    justify-content: flex-start;
+  }
+
+  .roles-dialog,
+  .invites-dialog {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+
+  .role-center-layout {
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  .role-browser {
+    max-height: 176px;
+    gap: 10px;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border);
+    padding: 12px 14px;
+  }
+
+  .role-list {
+    min-height: 50px;
+    flex: 0 0 auto;
+    flex-direction: row;
+    overflow: auto hidden;
+  }
+
+  .role-list button {
+    min-width: 150px;
+  }
+
+  .role-list button.role-create-button {
+    min-width: 120px;
+    margin: 0;
+  }
+
+  .role-editor,
+  .role-empty-state {
+    padding: 18px 14px 22px;
+  }
+}
+
+@media (max-width: 520px) {
+  .server-admin-heading {
+    padding: 17px 16px 15px;
+  }
+
+  .server-admin-heading h2 {
+    font-size: 21px;
+  }
+
+  .role-details-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .role-permission-row select {
+    width: 126px;
+  }
+
+  .invite-create-form {
+    grid-template-columns: minmax(0, 1fr);
+    margin: 18px 16px;
+  }
+
+  .invite-create-form > .dialog-actions,
+  .invite-create-form > label:last-child {
+    grid-column: auto;
+  }
+
+  .invite-tabs,
+  .invite-list {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .invite-item-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .invite-item-heading small {
+    margin-left: 0;
+    text-align: left;
+  }
+}

@@ -9,6 +9,7 @@ import {
 import ServerInvitePage from './ServerInvitePage'
 import { useServerWorkspace } from './ServerWorkspaceContext'
 import './App.css'
+import './ServerManagement.css'
 
 const SettingsCenter = lazy(() => import('./SettingsCenter'))
 const usernamePattern = /^[A-Za-z0-9_]{3,24}$/

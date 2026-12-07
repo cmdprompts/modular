@@ -134,14 +134,15 @@ export default function ServerInvitesCenter({ server, onClose, initialMode = 'cr
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={event => {
+    <div className="modal-backdrop server-admin-backdrop" onMouseDown={event => {
       if (event.target === event.currentTarget && !busy) onClose()
     }}>
       <section className="profile-dialog workspace-dialog invites-dialog" role="dialog" aria-modal="true" aria-labelledby="server-invites-title">
-        <div className="dialog-heading">
+        <div className="dialog-heading server-admin-heading">
           <div>
-            <h2 id="server-invites-title">Invitations · {server.name}</h2>
-            <p>Create a secure link or review existing invitations.</p>
+            <p className="page-eyebrow">SERVER SETTINGS</p>
+            <h2 id="server-invites-title">Invitations</h2>
+            <p>{server.name} <span aria-hidden="true">·</span> Create and manage server links.</p>
           </div>
           <button className="icon-button" type="button" aria-label="Close invitations" onClick={onClose} disabled={busy}>×</button>
         </div>

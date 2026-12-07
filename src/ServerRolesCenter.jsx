@@ -232,14 +232,15 @@ export default function ServerRolesCenter({ server, userId, members, onClose, on
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={event => {
+    <div className="modal-backdrop server-admin-backdrop" onMouseDown={event => {
       if (event.target === event.currentTarget && !busy) onClose()
     }}>
       <section className="profile-dialog workspace-dialog roles-dialog" role="dialog" aria-modal="true" aria-labelledby="server-roles-title">
-        <div className="dialog-heading">
+        <div className="dialog-heading server-admin-heading">
           <div>
-            <h2 id="server-roles-title">Roles · {server.name}</h2>
-            <p>Role changes are checked against your server hierarchy.</p>
+            <p className="page-eyebrow">SERVER SETTINGS</p>
+            <h2 id="server-roles-title">Roles</h2>
+            <p>{server.name} <span aria-hidden="true">·</span> Manage access and role order.</p>
           </div>
           <button className="icon-button" type="button" aria-label="Close roles" onClick={onClose} disabled={busy}>×</button>
         </div>
@@ -247,105 +248,170 @@ export default function ServerRolesCenter({ server, userId, members, onClose, on
         {!canManage && <p className="dialog-error" role="alert">You do not have permission to manage roles in this server.</p>}
         {error && <p className="dialog-error" role="alert">{error}</p>}
         {notice && <p className="dialog-notice" role="status">{notice}</p>}
-        {loading ? <p className="sidebar-hint">Loading roles...</p> : (
+        {loading ? <p className="role-loading">Loading roles...</p> : (
           <div className="role-center-layout">
-            <nav className="role-list" aria-label="Server roles">
-              {roles.map(role => (
-                <button
-                  type="button"
-                  className={role.id === selectedRoleId && !isNewRole ? 'selected' : ''}
-                  key={role.id}
-                  onClick={() => selectRole(role)}
-                  disabled={busy}
-                >
-                  <span className="role-color-dot" style={{ '--role-color': role.color, backgroundColor: role.color }} />
-                  <span>{role.name}</span>
-                  <small>{assignments.filter(item => item.role_id === role.id).length}</small>
-                </button>
-              ))}
-              {canManage && <button className="role-create-button" type="button" onClick={startNewRole} disabled={busy}>＋ Create role</button>}
-            </nav>
+            <aside className="role-browser">
+              <div className="role-browser-heading">
+                <div>
+                  <h3>Server roles</h3>
+                  <p>Higher roles appear first.</p>
+                </div>
+                <span className="role-count">{roles.length}</span>
+              </div>
+              <nav className="role-list" aria-label="Server roles">
+                {roles.map(role => (
+                  <button
+                    type="button"
+                    className={role.id === selectedRoleId && !isNewRole ? 'selected' : ''}
+                    key={role.id}
+                    onClick={() => selectRole(role)}
+                    disabled={busy}
+                    aria-current={role.id === selectedRoleId && !isNewRole ? 'true' : undefined}
+                  >
+                    <span className="role-color-dot" style={{ '--role-color': role.color, backgroundColor: role.color }} />
+                    <span className="role-list-copy">
+                      <span>{role.name}</span>
+                      <small>{role.system_key ? 'Built in' : role.is_default ? 'Default' : 'Custom'}</small>
+                    </span>
+                    <span className="role-member-count" aria-label={`${assignments.filter(item => item.role_id === role.id).length} members`}>
+                      {assignments.filter(item => item.role_id === role.id).length}
+                    </span>
+                  </button>
+                ))}
+                {canManage && (
+                  <button className="role-create-button" type="button" onClick={startNewRole} disabled={busy}>
+                    <span aria-hidden="true">+</span>
+                    New role
+                  </button>
+                )}
+              </nav>
+            </aside>
 
-            {(isNewRole || selectedRole) && (
+            {(isNewRole || selectedRole) ? (
               <form className="role-editor" onSubmit={saveRole}>
                 <div className="role-editor-title">
-                  <h3>{isNewRole ? 'Create role' : selectedRole.name}</h3>
-                  {selectedRole?.system_key && <span>Built-in template</span>}
+                  <div>
+                    <p className="page-eyebrow">{isNewRole ? 'NEW ROLE' : 'ROLE DETAILS'}</p>
+                    <h3>{isNewRole ? 'Create a role' : selectedRole.name}</h3>
+                    <p className="role-editor-summary">Set the role’s appearance, permissions, and members.</p>
+                  </div>
+                  {selectedRole?.system_key && <span className="role-system-label">Built in</span>}
                 </div>
-                <label>
-                  Role name
-                  <input value={draft.name} onChange={event => setDraft(value => ({ ...value, name: event.target.value }))} maxLength={48} required disabled={!canEditSelected && !isNewRole || busy} />
-                </label>
-                <label>
-                  Description
-                  <textarea value={draft.description} onChange={event => setDraft(value => ({ ...value, description: event.target.value }))} maxLength={240} rows={2} disabled={!canEditSelected && !isNewRole || busy} />
-                </label>
-                <div className="role-color-field">
-                  <label>
-                    Role colour
-                    <input type="color" value={draft.color} onChange={event => setDraft(value => ({ ...value, color: event.target.value }))} disabled={!canEditSelected && !isNewRole || busy} />
-                  </label>
-                  <input aria-label="Role colour HEX value" value={draft.color} onChange={event => setDraft(value => ({ ...value, color: event.target.value }))} pattern="#[0-9A-Fa-f]{6}" maxLength={7} disabled={!canEditSelected && !isNewRole || busy} />
-                </div>
-                {!isNewRole && (
-                  <label>
-                    Hierarchy position
-                    <input type="number" min="0" max={Number.isFinite(myTopPosition) ? Math.max(0, myTopPosition - 1) : undefined} value={draft.position} onChange={event => setDraft(value => ({ ...value, position: event.target.value }))} disabled={!canEditSelected || busy} />
-                  </label>
-                )}
-                <section className="role-permission-list">
-                  <h4>Permissions</h4>
-                  <p>Explicit denies override grants from other roles.</p>
-                  {visiblePermissions.map(([permission, label]) => (
-                    <label className="role-permission-row" key={permission}>
-                      <span>{label}</span>
-                      <select
-                        value={draft.permissions[permission] === true ? 'allow' : draft.permissions[permission] === false ? 'deny' : 'inherit'}
-                        onChange={event => setPermission(permission, event.target.value)}
-                        disabled={!canEditSelected && !isNewRole || busy}
-                      >
-                        <option value="inherit">No override</option>
-                        <option value="allow">Allow</option>
-                        <option value="deny">Deny</option>
-                      </select>
+
+                <section className="role-detail-section">
+                  <div className="role-section-heading">
+                    <div>
+                      <h4>Details</h4>
+                      <p>Choose a clear name and colour for this role.</p>
+                    </div>
+                  </div>
+                  <div className="role-details-grid">
+                    <label className="role-name-field">
+                      Role name
+                      <input value={draft.name} onChange={event => setDraft(value => ({ ...value, name: event.target.value }))} maxLength={48} required disabled={!canEditSelected && !isNewRole || busy} />
                     </label>
-                  ))}
+                    <label className="role-color-label">
+                      Role colour
+                      <span className="role-color-inputs">
+                        <input type="color" aria-label="Choose role colour" value={draft.color} onChange={event => setDraft(value => ({ ...value, color: event.target.value }))} disabled={!canEditSelected && !isNewRole || busy} />
+                        <input aria-label="Role colour HEX value" value={draft.color} onChange={event => setDraft(value => ({ ...value, color: event.target.value }))} pattern="#[0-9A-Fa-f]{6}" maxLength={7} disabled={!canEditSelected && !isNewRole || busy} />
+                      </span>
+                    </label>
+                    <label className="role-description-field">
+                      Description
+                      <textarea value={draft.description} onChange={event => setDraft(value => ({ ...value, description: event.target.value }))} maxLength={240} rows={2} disabled={!canEditSelected && !isNewRole || busy} />
+                    </label>
+                    {!isNewRole && (
+                      <label className="role-position-field">
+                        Hierarchy position
+                        <input type="number" min="0" max={Number.isFinite(myTopPosition) ? Math.max(0, myTopPosition - 1) : undefined} value={draft.position} onChange={event => setDraft(value => ({ ...value, position: event.target.value }))} disabled={!canEditSelected || busy} />
+                        <small>Higher positions sit above lower roles.</small>
+                      </label>
+                    )}
+                  </div>
                 </section>
+
+                <section className="role-permission-list">
+                  <div className="role-section-heading">
+                    <div>
+                      <h4>Permissions</h4>
+                      <p>Explicit denies override permissions from other roles.</p>
+                    </div>
+                  </div>
+                  <div className="role-permission-items">
+                    {visiblePermissions.map(([permission, label]) => (
+                      <label className="role-permission-row" key={permission}>
+                        <span>{label}</span>
+                        <select
+                          value={draft.permissions[permission] === true ? 'allow' : draft.permissions[permission] === false ? 'deny' : 'inherit'}
+                          onChange={event => setPermission(permission, event.target.value)}
+                          disabled={!canEditSelected && !isNewRole || busy}
+                        >
+                          <option value="inherit">No override</option>
+                          <option value="allow">Allow</option>
+                          <option value="deny">Deny</option>
+                        </select>
+                      </label>
+                    ))}
+                  </div>
+                </section>
+
                 {!isNewRole && (
                   <section className="role-member-assignments">
-                    <h4>Members</h4>
-                    {members.map(member => {
-                      const assigned = assignments.some(item => item.user_id === member.user_id && item.role_id === selectedRole.id)
-                      const memberName = member.profile?.display_name || member.profile?.username || member.user_id
-                      const manageable = member.user_id !== userId
-                        && member.role !== 'owner'
-                        && (isOwner || (
-                          selectedRole.position < myTopPosition
-                          && !member.roles?.some(role => role.position >= myTopPosition)
-                        ))
-                      return (
-                        <label className="role-member-row" key={member.user_id}>
-                          <span>{memberName}</span>
-                          <input
-                            type="checkbox"
-                            checked={assigned}
-                            onChange={event => assignRole(member.user_id, selectedRole, event.target.checked)}
-                            disabled={!canManage || !manageable || busy}
-                          />
-                        </label>
-                      )
-                    })}
+                    <div className="role-section-heading">
+                      <div>
+                        <h4>Members</h4>
+                        <p>Choose who should have this role.</p>
+                      </div>
+                      <span className="role-count">
+                        {assignments.filter(item => item.role_id === selectedRole.id).length}
+                      </span>
+                    </div>
+                    <div className="role-member-list">
+                      {members.length === 0 && <p className="role-empty-members">No members are available in this server yet.</p>}
+                      {members.map(member => {
+                        const assigned = assignments.some(item => item.user_id === member.user_id && item.role_id === selectedRole.id)
+                        const memberName = member.profile?.display_name || member.profile?.username || member.user_id
+                        const manageable = member.user_id !== userId
+                          && member.role !== 'owner'
+                          && (isOwner || (
+                            selectedRole.position < myTopPosition
+                            && !member.roles?.some(role => role.position >= myTopPosition)
+                          ))
+                        return (
+                          <label className="role-member-row" key={member.user_id}>
+                            <span>{memberName}</span>
+                            <input
+                              type="checkbox"
+                              checked={assigned}
+                              onChange={event => assignRole(member.user_id, selectedRole, event.target.checked)}
+                              disabled={!canManage || !manageable || busy}
+                            />
+                          </label>
+                        )
+                      })}
+                    </div>
                   </section>
                 )}
-                <div className="dialog-actions">
+
+                <div className="dialog-actions role-editor-actions">
                   {!isNewRole && !selectedRole?.system_key && !selectedRole?.is_default && canEditSelected && (
                     <button className="text-button member-remove-action" type="button" onClick={deleteRole} disabled={busy}>Delete role</button>
                   )}
                   {((isNewRole && canManage) || canEditSelected) && (
-                    <button className="primary-button" type="submit" disabled={busy}>{busy ? 'Saving...' : 'Save role'}</button>
+                    <button className="primary-button" type="submit" disabled={busy}>
+                      {busy ? (isNewRole ? 'Creating...' : 'Saving...') : isNewRole ? 'Create role' : 'Save role'}
+                    </button>
                   )}
                 </div>
               </form>
+            ) : (
+              <div className="role-empty-state">
+                <p className="page-eyebrow">ROLE SETTINGS</p>
+                <h3>Select a role</h3>
+                <p>Choose a role from the list to review its access. Create a new role when you need a different set of permissions.</p>
+                {canManage && <button className="secondary-button" type="button" onClick={startNewRole}>Create a role</button>}
+              </div>
             )}
           </div>
         )}
