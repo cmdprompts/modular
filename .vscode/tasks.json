@@ -1,0 +1,43 @@
+{
+  "version": "2.0.0",
+  "inputs": [
+    {
+      "id": "productionBranch",
+      "type": "promptString",
+      "description": "After checking Cloudflare Pages → Settings → Build → Branch control, enter its Production branch",
+      "default": ""
+    },
+    {
+      "id": "commitMessage",
+      "type": "promptString",
+      "description": "Short summary for this approved update",
+      "default": "Approved Modular update"
+    }
+  ],
+  "tasks": [
+    {
+      "label": "Modular: review, test, approve and push",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoLogo",
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}\\.vscode\\publish-approved.ps1",
+        "-ProductionBranch",
+        "${input:productionBranch}",
+        "-CommitMessage",
+        "${input:commitMessage}"
+      ],
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": false,
+        "showReuseMessage": false
+      }
+    }
+  ]
+}

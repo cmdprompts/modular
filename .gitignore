@@ -18,6 +18,8 @@ dist-ssr
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
+!.vscode/tasks.json
+!.vscode/publish-approved.ps1
 .idea
 .DS_Store
 *.suo

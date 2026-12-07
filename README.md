@@ -8,6 +8,10 @@ The Settings Centre reuses the existing Supabase profile and authentication flow
 
 Account deletion, username changes, custom status, notification delivery controls, privacy preference enforcement, two-factor authentication, session listings, additional languages, and legal/help pages are not implemented. The Settings Centre labels these limitations instead of presenting nonfunctional controls. Server management remains separate and is linked only for owners and administrators of the currently selected server.
 
+## Publish approved changes
+
+Use the beginner-friendly VS Code review, test, approval, and push workflow in [PUBLISHING.md](PUBLISHING.md). It runs lint and a production build, opens a local preview, requires your approval, and uses a normal Git push.
+
 ## Run locally
 
 1. Install Node.js and run `npm install`.
