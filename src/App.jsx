@@ -14,6 +14,7 @@ const SettingsCenter = lazy(() => import('./SettingsCenter'))
 const usernamePattern = /^[A-Za-z0-9_]{3,24}$/
 const profileColumns = 'id, username, display_name, bio, avatar_path, created_at, last_seen_at'
 const avatarBucket = 'modular-avatars'
+const reactionEmojis = ['👍', '❤️', '😂', '🎉', '😮', '😢']
 const settingsStorageKey = 'modular.settings.v1'
 const defaultUiPreferences = {
   theme: 'dark',
@@ -109,15 +110,30 @@ function reportError(context, error) {
   return info.message
 }
 
+function reportMessageActionError(context, error) {
+  const message = reportError(context, error)
+  const info = getErrorInfo(error)
+  if (
+    info.code === '42501'
+    && info.message.toLowerCase().includes('permission denied for table messages')
+  ) {
+    return 'Message editing and deletion are not set up yet. Apply the 20261210000000_message_edit_delete.sql migration in Supabase, then try again.'
+  }
+  return message
+}
+
 function getAuthErrorMessage(error) {
   const info = getErrorInfo(error)
   const message = info.message.toLowerCase()
 
   if (info.code === 'invalid_credentials' || message.includes('invalid login credentials')) {
-    return 'The email or password is incorrect.'
+    return 'The email, username, or password is incorrect.'
   }
   if (message.includes('email not confirmed')) {
     return 'Confirm your email address before signing in.'
+  }
+  if (message.includes('unexpected end of json')) {
+    return 'The sign-in service returned an incomplete response. Check your connection and try again. If this continues, verify that your Supabase Auth service is available.'
   }
   if (info.code === 'weak_password' || message.includes('password should be')) {
     return 'Choose a stronger password with at least 8 characters.'
@@ -202,11 +218,34 @@ function formatMessage(message, profileNames) {
     username,
     userId,
     createdAt,
+    editedAt: message.edited_at || message.editedAt || null,
     time,
     text: message.content ?? message.text,
     avatarUrl: profile?.avatarUrl || '',
     isLocal: Boolean(message.isLocal),
   }
+}
+
+function groupMessageReactions(reactions, messageId, currentUserId) {
+  const groups = new Map()
+  for (const reaction of reactions) {
+    if (reaction.message_id !== messageId) continue
+    const group = groups.get(reaction.emoji) || {
+      emoji: reaction.emoji,
+      count: 0,
+      reactedByMe: false,
+    }
+    group.count += 1
+    group.reactedByMe ||= reaction.user_id === currentUserId
+    groups.set(reaction.emoji, group)
+  }
+  return [...groups.values()]
+}
+
+function sameMessageReaction(first, second) {
+  return first.message_id === second.message_id
+    && first.user_id === second.user_id
+    && first.emoji === second.emoji
 }
 
 function Avatar({ name, url, className = '' }) {
@@ -277,7 +316,16 @@ function mergeMessages(current, incoming) {
 
 function App() {
   const [messages, setMessages] = useState([])
+  const [messageReactions, setMessageReactions] = useState([])
+  const [reactionPickerMessageId, setReactionPickerMessageId] = useState(null)
+  const [reactionFeatureStatus, setReactionFeatureStatus] = useState('idle')
+  const [reactionFeatureError, setReactionFeatureError] = useState('')
+  const [reactionBusy, setReactionBusy] = useState(false)
   const [draft, setDraft] = useState('')
+  const [messageSearch, setMessageSearch] = useState('')
+  const [editingMessageId, setEditingMessageId] = useState(null)
+  const [editDraft, setEditDraft] = useState('')
+  const [messageActionBusy, setMessageActionBusy] = useState(false)
   const [user, setUser] = useState(null)
   const [authInitialized, setAuthInitialized] = useState(false)
   const [profile, setProfile] = useState(null)
@@ -332,6 +380,7 @@ function App() {
     serverSchemaReady: null,
   })
   const activeScopeRef = useRef(activeScope)
+  const messageIdsRef = useRef(new Set())
   const messagesContainerRef = useRef(null)
   const shouldFollowMessagesRef = useRef(true)
 
@@ -345,6 +394,14 @@ function App() {
   const canChat = canReadChat && !activeScope.channel?.is_archived
   const setScope = useCallback(nextScope => {
     setMessages([])
+    setMessageSearch('')
+    setMessageReactions([])
+    messageIdsRef.current = new Set()
+    setReactionPickerMessageId(null)
+    setReactionFeatureStatus('idle')
+    setReactionFeatureError('')
+    setEditingMessageId(null)
+    setEditDraft('')
     setError('')
     setLoading(true)
     setActiveScope(previous => ({
@@ -367,6 +424,12 @@ function App() {
   }
   const setServerSchemaReady = useCallback(serverSchemaReady => {
     setMessages([])
+    setMessageSearch('')
+    setMessageReactions([])
+    messageIdsRef.current = new Set()
+    setReactionPickerMessageId(null)
+    setReactionFeatureStatus('idle')
+    setReactionFeatureError('')
     setLoading(true)
     setActiveScope(previous => ({ ...previous, serverSchemaReady }))
   }, [])
@@ -416,6 +479,11 @@ function App() {
         setProfilesById({})
         setProfileStatus('idle')
         setMessages([])
+        setMessageReactions([])
+        messageIdsRef.current = new Set()
+        setReactionPickerMessageId(null)
+        setReactionFeatureStatus('idle')
+        setReactionFeatureError('')
         setAuthNotice('Anonymous sessions are no longer supported. Please sign in or create an account.')
         setAuthBusy(true)
         setClearAnonymousSession(true)
@@ -449,6 +517,11 @@ function App() {
         setProfileStatus('idle')
         setProfileError('')
         setMessages([])
+        setMessageReactions([])
+        messageIdsRef.current = new Set()
+        setReactionPickerMessageId(null)
+        setReactionFeatureStatus('idle')
+        setReactionFeatureError('')
         setLoading(false)
         setError('')
       }
@@ -500,9 +573,12 @@ function App() {
 
     let active = true
     let channel
+    let reactionChannel
     const profileDirectory = profileDirectoryRef.current
     const requestControllers = []
+    const reactionEvents = []
     let profileLoaded = false
+    let reactionSubscriptionFailure = ''
 
     function applyProfileRows(rows) {
       const normalizedRows = rows.map(row => {
@@ -575,7 +651,129 @@ function App() {
       return rows
     }
 
+    async function loadMessageReactions(messageIds) {
+      const selectedColumns = 'message_id, user_id, emoji'
+      const ids = [...messageIds]
+      if (!ids.length) {
+        return requestWithTimeout(
+          signal => supabase
+            .from('message_reactions')
+            .select(selectedColumns)
+            .limit(0)
+            .abortSignal(signal),
+          'Checking message reactions timed out.',
+          requestControllers
+        )
+      }
+
+      const rows = []
+      for (let offset = 0; offset < ids.length; offset += 100) {
+        const batch = ids.slice(offset, offset + 100)
+        const batchRows = await requestWithTimeout(
+          signal => supabase
+            .from('message_reactions')
+            .select(selectedColumns)
+            .in('message_id', batch)
+            .abortSignal(signal),
+          'Loading message reactions timed out.',
+          requestControllers
+        )
+        rows.push(...batchRows)
+      }
+      return rows
+    }
+
+    function subscribeToMessageReactions() {
+      reactionChannel = supabase
+        .channel(`message-reactions-${crypto.randomUUID()}`)
+        .on(
+          'postgres_changes',
+          {
+            event: 'INSERT',
+            schema: 'public',
+            table: 'message_reactions',
+          },
+          payload => {
+            if (!active || !messageIdsRef.current.has(payload.new.message_id)) return
+            reactionEvents.push({ type: 'INSERT', reaction: payload.new })
+            setMessageReactions(previous => (
+              previous.some(reaction => sameMessageReaction(reaction, payload.new))
+                ? previous
+                : [...previous, payload.new]
+            ))
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: 'DELETE',
+            schema: 'public',
+            table: 'message_reactions',
+          },
+          payload => {
+            if (!active || !messageIdsRef.current.has(payload.old?.message_id)) return
+            reactionEvents.push({ type: 'DELETE', reaction: payload.old })
+            setMessageReactions(previous =>
+              previous.filter(reaction => !sameMessageReaction(reaction, payload.old))
+            )
+          }
+        )
+        .subscribe((status, subscribeError) => {
+          if (!active) return
+          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            reactionSubscriptionFailure = subscribeError
+              ? reportError('Message reaction subscription', subscribeError)
+              : `Message reaction subscription failed (${status}).`
+            setReactionFeatureStatus('unavailable')
+            setReactionFeatureError(reactionSubscriptionFailure)
+          }
+        })
+    }
+
+    async function initializeMessageReactions() {
+      try {
+        subscribeToMessageReactions()
+        const rows = await loadMessageReactions(messageIdsRef.current)
+        if (!active) return
+        const reconciledRows = reactionEvents.reduce((currentRows, event) => {
+          if (event.type === 'INSERT') {
+            return currentRows.some(reaction => sameMessageReaction(reaction, event.reaction))
+              ? currentRows
+              : [...currentRows, event.reaction]
+          }
+          return currentRows.filter(reaction => !sameMessageReaction(reaction, event.reaction))
+        }, rows)
+        setMessageReactions(reconciledRows)
+        setReactionFeatureStatus(reactionSubscriptionFailure ? 'unavailable' : 'ready')
+        setReactionFeatureError(reactionSubscriptionFailure)
+      } catch (reactionError) {
+        if (!active) return
+        if (reactionChannel) {
+          supabase.removeChannel(reactionChannel)
+          reactionChannel = null
+        }
+        const info = getErrorInfo(reactionError)
+        const missingTable = info.code === '42P01'
+          || info.code === 'PGRST205'
+          || info.message.toLowerCase().includes('message_reactions')
+        setReactionFeatureStatus('unavailable')
+        setReactionFeatureError(
+          missingTable
+            ? 'Emoji reactions need the 20261211000000_message_reactions.sql migration. Apply it after the message edit/delete migration.'
+            : reportError('Loading message reactions', reactionError)
+        )
+      }
+    }
+
     async function startChat() {
+      if (canReadChat) {
+        setMessageReactions([])
+        messageIdsRef.current = new Set()
+        setReactionPickerMessageId(null)
+        setReactionFeatureStatus('checking')
+        setReactionFeatureError('')
+      }
+
       try {
         channel = supabase
           .channel(`messages-live-${crypto.randomUUID()}`)
@@ -593,6 +791,7 @@ function App() {
                 || (payload.new.channel_id || null) !== (activeScope.channelId || null)
               ) return
               const authorId = payload.new.user_id
+              messageIdsRef.current.add(payload.new.id)
               if (authorId && !profileDirectory.has(authorId)) {
                 try {
                   await loadProfileRows([authorId])
@@ -604,6 +803,43 @@ function App() {
               setMessages(previous =>
                 mergeMessages(previous, [formatMessage(payload.new, profileDirectory)])
               )
+            }
+          )
+          .on(
+            'postgres_changes',
+            {
+              event: 'UPDATE',
+              schema: 'public',
+              table: 'messages',
+            },
+            payload => {
+              if (!active || !canReadChat) return
+              if (
+                (payload.new.server_id || null) !== (activeScope.serverId || null)
+                || (payload.new.channel_id || null) !== (activeScope.channelId || null)
+              ) return
+              messageIdsRef.current.add(payload.new.id)
+              setMessages(previous =>
+                mergeMessages(previous, [formatMessage(payload.new, profileDirectory)])
+              )
+            }
+          )
+          .on(
+            'postgres_changes',
+            {
+              event: 'DELETE',
+              schema: 'public',
+              table: 'messages',
+            },
+            payload => {
+              const deletedId = payload.old?.id
+              if (!active || !canReadChat || deletedId == null) return
+              messageIdsRef.current.delete(deletedId)
+              setMessageReactions(previous =>
+                previous.filter(reaction => reaction.message_id !== deletedId)
+              )
+              setMessages(previous => previous.filter(message => message.id !== deletedId))
+              setEditingMessageId(current => current === deletedId ? null : current)
             }
           )
           .on(
@@ -733,12 +969,14 @@ function App() {
         const messageUserIds = [...new Set(
           data.map(message => message.user_id).filter(Boolean)
         )]
+        data.forEach(message => messageIdsRef.current.add(message.id))
         await loadProfileRows(messageUserIds)
         if (!active) return
 
         setMessages(previous =>
           mergeMessages(previous, data.map(message => formatMessage(message, profileDirectory)))
         )
+        void initializeMessageReactions()
       } catch (err) {
         if (active) {
           const message = reportError(profileLoaded ? 'Loading chat data' : 'Loading profile', err)
@@ -761,6 +999,7 @@ function App() {
       active = false
       requestControllers.forEach(controller => controller.abort())
       if (channel) supabase.removeChannel(channel)
+      if (reactionChannel) supabase.removeChannel(reactionChannel)
     }
   }, [
     userId,
@@ -1004,12 +1243,62 @@ function App() {
             : 'Check your email to confirm your account, then sign in.'
         )
       } else {
-        const { error: signInError } = await supabase.auth.signInWithPassword({
-          email: normalizedEmail,
-          password,
-        })
+        if (normalizedEmail.includes('@')) {
+          const { error: signInError } = await supabase.auth.signInWithPassword({
+            email: normalizedEmail,
+            password,
+          })
+          if (signInError) throw signInError
+        } else {
+          if (!usernamePattern.test(normalizedEmail)) {
+            throw new Error('Enter a valid email address or username.')
+          }
 
-        if (signInError) throw signInError
+          const { data, error: usernameLoginError } = await supabase.functions.invoke(
+            'username-login',
+            { body: { username: normalizedEmail, password } }
+          )
+          if (usernameLoginError) {
+            const status = usernameLoginError.context instanceof Response
+              ? usernameLoginError.context.status
+              : null
+            if (status === 401) {
+              throw new Error('The email, username, or password is incorrect.')
+            }
+            if (status === 403) {
+              throw new Error('Confirm your email address before signing in.')
+            }
+            if (status === 404) {
+              throw new Error(
+                'Username sign-in is not set up yet. Deploy the username-login Supabase function.'
+              )
+            }
+            if (status === 503) {
+              throw new Error(
+                'Username sign-in setup is incomplete. Apply the 20261212000000_username_login_lookup.sql migration.'
+              )
+            }
+            if (status === 429) {
+              throw new Error('Too many sign-in attempts. Try again later.')
+            }
+            throw new Error('Username sign-in is temporarily unavailable.', {
+              cause: usernameLoginError,
+            })
+          }
+
+          const session = data?.session
+          if (
+            typeof session?.access_token !== 'string'
+            || typeof session?.refresh_token !== 'string'
+          ) {
+            throw new Error('Username sign-in returned an invalid session.')
+          }
+          const { error: sessionError } = await supabase.auth.setSession({
+            access_token: session.access_token,
+            refresh_token: session.refresh_token,
+          })
+          if (sessionError) throw sessionError
+        }
         setPassword('')
       }
     } catch (err) {
@@ -1365,6 +1654,7 @@ function App() {
         activeScopeRef.current.serverId === messageScope.serverId
         && activeScopeRef.current.channelId === messageScope.channelId
       ) {
+        messageIdsRef.current.add(data.id)
         setMessages(previous =>
           mergeMessages(
             previous.filter(message => message.id !== localId),
@@ -1381,6 +1671,175 @@ function App() {
       ) {
         setDraft(text)
       }
+    }
+  }
+
+  function startEditingMessage(message) {
+    if (!canChat || message.isLocal || message.userId !== userId) return
+    setError('')
+    setEditingMessageId(message.id)
+    setEditDraft(message.text)
+  }
+
+  function cancelMessageEdit() {
+    if (messageActionBusy) return
+    setEditingMessageId(null)
+    setEditDraft('')
+  }
+
+  async function saveMessageEdit(event, message) {
+    event.preventDefault()
+    const content = editDraft.trim()
+    if (!content) {
+      setError('A message cannot be empty.')
+      return
+    }
+    if (!user || !canChat || message.userId !== user.id) return
+
+    const targetScope = activeScopeRef.current
+    setMessageActionBusy(true)
+    setError('')
+    try {
+      const { data, error: updateError } = await supabase
+        .from('messages')
+        .update({ content })
+        .eq('id', message.id)
+        .eq('user_id', user.id)
+        .select('*')
+        .single()
+
+      if (updateError) throw updateError
+      if (
+        activeScopeRef.current.page === targetScope.page
+        && activeScopeRef.current.serverId === targetScope.serverId
+        && activeScopeRef.current.channelId === targetScope.channelId
+      ) {
+        setMessages(previous =>
+          mergeMessages(previous, [formatMessage(data, profileDirectoryRef.current)])
+        )
+        setEditingMessageId(null)
+        setEditDraft('')
+      }
+    } catch (editError) {
+      if (
+        activeScopeRef.current.page === targetScope.page
+        && activeScopeRef.current.serverId === targetScope.serverId
+        && activeScopeRef.current.channelId === targetScope.channelId
+      ) {
+        setError(reportMessageActionError('Editing message', editError))
+      }
+    } finally {
+      setMessageActionBusy(false)
+    }
+  }
+
+  async function deleteMessage(message) {
+    if (!user || !canChat || message.userId !== user.id || messageActionBusy) return
+    if (!window.confirm('Delete this message? This action cannot be undone.')) return
+
+    const targetScope = activeScopeRef.current
+    setMessageActionBusy(true)
+    setError('')
+    try {
+      const { data, error: deleteError } = await supabase
+        .from('messages')
+        .delete()
+        .eq('id', message.id)
+        .eq('user_id', user.id)
+        .select('id')
+        .maybeSingle()
+
+      if (deleteError) throw deleteError
+      if (!data) throw new Error('This message could not be found or is no longer available.')
+      if (
+        activeScopeRef.current.page === targetScope.page
+        && activeScopeRef.current.serverId === targetScope.serverId
+        && activeScopeRef.current.channelId === targetScope.channelId
+      ) {
+        messageIdsRef.current.delete(message.id)
+        setMessageReactions(previous =>
+          previous.filter(reaction => reaction.message_id !== message.id)
+        )
+        setReactionPickerMessageId(current => current === message.id ? null : current)
+        setMessages(previous => previous.filter(item => item.id !== message.id))
+        setEditingMessageId(current => current === message.id ? null : current)
+        setEditDraft('')
+      }
+    } catch (deleteError) {
+      if (
+        activeScopeRef.current.page === targetScope.page
+        && activeScopeRef.current.serverId === targetScope.serverId
+        && activeScopeRef.current.channelId === targetScope.channelId
+      ) {
+        setError(reportMessageActionError('Deleting message', deleteError))
+      }
+    } finally {
+      setMessageActionBusy(false)
+    }
+  }
+
+  async function toggleMessageReaction(message, emoji) {
+    if (
+      !user
+      || !canChat
+      || reactionFeatureStatus !== 'ready'
+      || reactionBusy
+      || !messageIdsRef.current.has(message.id)
+    ) return
+
+    const existing = messageReactions.find(reaction => (
+      reaction.message_id === message.id
+      && reaction.user_id === user.id
+      && reaction.emoji === emoji
+    ))
+    setReactionBusy(true)
+    setReactionFeatureError('')
+    try {
+      if (existing) {
+        const { data, error: deleteError } = await supabase
+          .from('message_reactions')
+          .delete()
+          .eq('message_id', message.id)
+          .eq('user_id', user.id)
+          .eq('emoji', emoji)
+          .select('message_id, user_id, emoji')
+          .maybeSingle()
+
+        if (deleteError) throw deleteError
+        if (messageIdsRef.current.has(message.id)) {
+          setMessageReactions(previous =>
+            previous.filter(reaction => !sameMessageReaction(
+              reaction,
+              data || { message_id: message.id, user_id: user.id, emoji }
+            ))
+          )
+        }
+      } else {
+        const { data, error: insertError } = await supabase
+          .from('message_reactions')
+          .insert({ message_id: message.id, user_id: user.id, emoji })
+          .select('message_id, user_id, emoji')
+          .single()
+
+        if (insertError) throw insertError
+        if (
+          messageIdsRef.current.has(message.id)
+          && !messageReactions.some(reaction => sameMessageReaction(reaction, data))
+        ) {
+          setMessageReactions(previous => (
+            previous.some(reaction => sameMessageReaction(reaction, data))
+              ? previous
+              : [...previous, data]
+          ))
+        }
+      }
+      setReactionPickerMessageId(null)
+    } catch (reactionError) {
+      if (messageIdsRef.current.has(message.id)) {
+        setReactionFeatureError(reportError('Updating message reaction', reactionError))
+      }
+    } finally {
+      setReactionBusy(false)
     }
   }
 
@@ -1432,7 +1891,7 @@ function App() {
                 ? 'We will email you a secure password reset link.'
                 : resettingPassword
                   ? 'Choose a new password for your account.'
-                  : 'Sign in to continue to Modular.'}
+                  : 'Sign in with your email or username.'}
           </p>
 
           {inviteToken && <ServerInvitePage token={inviteToken} user={null} />}
@@ -1456,12 +1915,14 @@ function App() {
 
             {!resettingPassword && (
               <label>
-                Email
+                {authMode === 'login' ? 'Email or username' : 'Email'}
                 <input
-                  type="email"
+                  type={authMode === 'login' ? 'text' : 'email'}
                   value={email}
                   onChange={event => setEmail(event.target.value)}
-                  autoComplete="email"
+                  autoComplete={authMode === 'login' ? 'username' : 'email'}
+                  autoCapitalize="none"
+                  spellCheck={false}
                   required
                 />
               </label>
@@ -1528,6 +1989,7 @@ function App() {
               type="button"
               onClick={() => {
                 setAuthMode('reset-request')
+                setEmail('')
                 setError('')
                 setAuthNotice('')
               }}
@@ -1629,6 +2091,15 @@ function App() {
           shouldFollowMessagesRef={shouldFollowMessagesRef}
           loading={loading}
           messages={messages}
+          messageSearch={messageSearch}
+          setMessageSearch={setMessageSearch}
+          messageReactions={messageReactions}
+          reactionPickerMessageId={reactionPickerMessageId}
+          setReactionPickerMessageId={setReactionPickerMessageId}
+          reactionFeatureStatus={reactionFeatureStatus}
+          reactionFeatureError={reactionFeatureError}
+          reactionBusy={reactionBusy}
+          onToggleMessageReaction={toggleMessageReaction}
           error={error}
           profileStatus={profileStatus}
           profileError={profileError}
@@ -1636,8 +2107,17 @@ function App() {
           draft={draft}
           setDraft={setDraft}
           profile={profile}
+          currentUserId={userId}
           canChat={canChat}
           sendMessage={sendMessage}
+          editingMessageId={editingMessageId}
+          editDraft={editDraft}
+          setEditDraft={setEditDraft}
+          messageActionBusy={messageActionBusy}
+          onStartMessageEdit={startEditingMessage}
+          onCancelMessageEdit={cancelMessageEdit}
+          onSaveMessageEdit={saveMessageEdit}
+          onDeleteMessage={deleteMessage}
           onlineMembers={onlineMembers}
           openUserProfile={openUserProfile}
           onOpenBugReports={() => setBugReportsOpen(true)}
@@ -1853,6 +2333,15 @@ function WorkspaceContent({
   shouldFollowMessagesRef,
   loading,
   messages,
+  messageSearch,
+  setMessageSearch,
+  messageReactions,
+  reactionPickerMessageId,
+  setReactionPickerMessageId,
+  reactionFeatureStatus,
+  reactionFeatureError,
+  reactionBusy,
+  onToggleMessageReaction,
   error,
   profileStatus,
   profileError,
@@ -1860,14 +2349,29 @@ function WorkspaceContent({
   draft,
   setDraft,
   profile,
+  currentUserId,
   canChat,
   sendMessage,
+  editingMessageId,
+  editDraft,
+  setEditDraft,
+  messageActionBusy,
+  onStartMessageEdit,
+  onCancelMessageEdit,
+  onSaveMessageEdit,
+  onDeleteMessage,
   onlineMembers,
   openUserProfile,
   onOpenBugReports,
   preferences,
 }) {
   const scope = useServerWorkspace()
+  const searchTerm = messageSearch.trim().toLocaleLowerCase()
+  const visibleMessages = searchTerm
+    ? messages.filter(message => (
+      `${message.text}\n${message.name}`.toLocaleLowerCase().includes(searchTerm)
+    ))
+    : messages
 
   if (scope.page === 'overview') return <ServerOverviewPage scope={scope} />
   if (scope.page === 'directory') return <ServerDirectoryPage scope={scope} />
@@ -1890,6 +2394,15 @@ function WorkspaceContent({
           </button>
           <span aria-hidden="true">{activeScope.channel?.is_private ? '⌑' : '#'}</span>
           <strong>{channelName}</strong>
+          <div className="message-search">
+            <input
+              type="search"
+              aria-label="Search current channel messages"
+              placeholder="Search messages"
+              value={messageSearch}
+              onChange={event => setMessageSearch(event.target.value)}
+            />
+          </div>
           <div className="header-right">
             {activeScope.channel?.topic || activeScope.server?.name || 'A place for your community'}
           </div>
@@ -1912,11 +2425,19 @@ function WorkspaceContent({
           aria-label={`Messages in ${channelName}`}
           aria-busy={loading}
         >
-          {!loading && messages.length === 0 && (
+          {!loading && messages.length === 0 && !searchTerm && (
             <div className="empty-chat">
               <div className="empty-chat-mark" aria-hidden="true">#</div>
               <h1>This is the beginning of #{channelName}</h1>
               <p>Start the conversation with your community.</p>
+            </div>
+          )}
+          {!loading && searchTerm && visibleMessages.length === 0 && (
+            <div className="empty-chat">
+              <div className="empty-chat-mark" aria-hidden="true">⌕</div>
+              <h1>No matching messages</h1>
+              <p>Try another phrase or clear your search.</p>
+              <button type="button" onClick={() => setMessageSearch('')}>Clear search</button>
             </div>
           )}
 
@@ -1927,6 +2448,9 @@ function WorkspaceContent({
             </div>
           )}
           {error && <p className="chat-error" role="alert">{error}</p>}
+          {reactionFeatureError && (
+            <p className="chat-error chat-feature-notice" role="alert">{reactionFeatureError}</p>
+          )}
           {profileStatus === 'error' && (
             <div className="profile-load-error" role="alert">
               <p>{profileError}</p>
@@ -1934,8 +2458,8 @@ function WorkspaceContent({
             </div>
           )}
 
-          {messages.map((message, index) => {
-            const previousMessage = messages[index - 1]
+          {visibleMessages.map((message, index) => {
+            const previousMessage = searchTerm ? null : visibleMessages[index - 1]
             const messageDate = Date.parse(message.createdAt)
             const previousDate = Date.parse(previousMessage?.createdAt)
             const grouped = preferences.groupMessages
@@ -1944,12 +2468,17 @@ function WorkspaceContent({
               && Number.isFinite(previousDate)
               && messageDate - previousDate >= 0
               && messageDate - previousDate < 5 * 60 * 1000
+            const reactionGroups = groupMessageReactions(
+              messageReactions,
+              message.id,
+              currentUserId
+            )
 
             return (
               <article
                 className={`message${grouped ? ' message-grouped' : ''}${message.isLocal ? ' message-pending' : ''}${preferences.showAvatars ? '' : ' message-no-avatar'}`}
                 key={message.id}
-                aria-label={`${message.name}, ${message.time}: ${message.text}`}
+                aria-label={`${message.name}, ${message.time}${message.editedAt ? ', edited' : ''}: ${message.text}`}
               >
                 {preferences.showAvatars && (grouped
                   ? <span className="message-avatar-spacer" aria-hidden="true" />
@@ -1983,8 +2512,122 @@ function WorkspaceContent({
                         {formatMessageTime(message, preferences.timeFormat)}
                       </time>
                     )}
+                    {message.editedAt && <span className="message-edited">edited</span>}
+                    {canChat && !message.isLocal && message.userId === currentUserId && (
+                      <div className="message-actions" role="group" aria-label="Message actions">
+                        <button
+                          className="message-action-button"
+                          type="button"
+                          aria-label="Edit message"
+                          title="Edit message"
+                          disabled={messageActionBusy}
+                          onClick={() => onStartMessageEdit(message)}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          className="message-action-button message-delete-button"
+                          type="button"
+                          aria-label="Delete message"
+                          title="Delete message"
+                          disabled={messageActionBusy}
+                          onClick={() => onDeleteMessage(message)}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    )}
                   </div>
-                  <p>{message.text}</p>
+                  {editingMessageId === message.id ? (
+                    <form
+                      className="message-edit-form"
+                      onSubmit={event => onSaveMessageEdit(event, message)}
+                    >
+                      <textarea
+                        autoFocus
+                        aria-label="Edit message"
+                        value={editDraft}
+                        maxLength={2000}
+                        disabled={messageActionBusy}
+                        onChange={event => setEditDraft(event.target.value)}
+                        onKeyDown={event => {
+                          if (event.key === 'Escape') {
+                            event.preventDefault()
+                            onCancelMessageEdit()
+                          }
+                        }}
+                      />
+                      <div className="message-edit-actions">
+                        <span>Esc to cancel</span>
+                        <button
+                          className="message-action-button"
+                          type="button"
+                          disabled={messageActionBusy}
+                          onClick={onCancelMessageEdit}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          className="message-save-button"
+                          type="submit"
+                          disabled={messageActionBusy || !editDraft.trim()}
+                        >
+                          {messageActionBusy ? 'Saving...' : 'Save'}
+                        </button>
+                      </div>
+                    </form>
+                  ) : <p>{message.text}</p>}
+                  {!message.isLocal && (reactionGroups.length > 0 || (
+                    canChat && reactionFeatureStatus === 'ready'
+                  )) && (
+                    <div className="message-reactions">
+                      {reactionGroups.map(reaction => (
+                        <button
+                          className={`message-reaction${reaction.reactedByMe ? ' is-selected' : ''}`}
+                          key={reaction.emoji}
+                          type="button"
+                          aria-label={`${reaction.emoji}, ${reaction.count} reactions`}
+                          aria-pressed={reaction.reactedByMe}
+                          disabled={!canChat || reactionBusy}
+                          onClick={() => onToggleMessageReaction(message, reaction.emoji)}
+                        >
+                          <span aria-hidden="true">{reaction.emoji}</span>
+                          <span>{reaction.count}</span>
+                        </button>
+                      ))}
+                      {canChat && reactionFeatureStatus === 'ready' && (
+                        <div className="message-reaction-control">
+                          <button
+                            className="message-reaction-add"
+                            type="button"
+                            aria-label="Add a reaction"
+                            aria-expanded={reactionPickerMessageId === message.id}
+                            disabled={reactionBusy}
+                            onClick={() => setReactionPickerMessageId(current => (
+                              current === message.id ? null : message.id
+                            ))}
+                          >
+                            +
+                          </button>
+                          {reactionPickerMessageId === message.id && (
+                            <div className="message-reaction-picker" role="group" aria-label="Choose a reaction">
+                              {reactionEmojis.map(emoji => (
+                                <button
+                                  key={emoji}
+                                  type="button"
+                                  aria-label={`React with ${emoji}`}
+                                  disabled={reactionBusy}
+                                  onClick={() => onToggleMessageReaction(message, emoji)}
+                                >
+                                  {emoji}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </article>
             )

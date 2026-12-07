@@ -13,6 +13,7 @@
   border-radius: 20px;
   background: var(--color-sidebar);
   box-shadow: 0 28px 90px #0009;
+  animation: surface-enter 180ms cubic-bezier(0.2, 0.75, 0.3, 1) both;
 }
 
 .bug-center-header {
@@ -300,6 +301,7 @@
   color: var(--color-text-secondary);
   cursor: pointer;
   text-align: left;
+  transition: border-color 130ms ease, background 130ms ease, color 130ms ease, transform 130ms ease;
 }
 
 .bug-report-list-item:hover,
@@ -307,6 +309,10 @@
   border-color: var(--color-border);
   background: var(--color-surface-raised);
   color: var(--color-text);
+}
+
+.bug-report-list-item:active {
+  transform: scale(0.99);
 }
 
 .bug-report-list-copy {
